@@ -9,11 +9,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.0.0",
     "@videox/core": "*",
     "express": "^5.1.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.0.0",
     "@types/express": "^5.0.0",
     "@types/supertest": "^6.0.0",
     "supertest": "^7.1.0"
