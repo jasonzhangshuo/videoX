@@ -1,0 +1,7 @@
+.worktrees/
+node_modules/
+dist/
+coverage/
+apps/server/public/
+.DS_Store
+*.log
