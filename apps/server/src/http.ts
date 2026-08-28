@@ -219,7 +219,12 @@ export async function startHttpServer(
         const candidate = app.listen(port, "127.0.0.1", () => resolve(candidate));
         candidate.once("error", reject);
       });
-      return { server, port };
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        throw new Error("Loopback HTTP server did not expose a TCP port");
+      }
+      return { server, port: address.port };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
     }

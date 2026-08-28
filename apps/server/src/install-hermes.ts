@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { access } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +17,7 @@ export interface InstallerDiagnostics {
 export interface InstallHermesOptions {
   entryPath: string;
   checkOnly?: boolean;
-  run?: (binary: string, args: string[]) => Promise<void>;
+  run?: (binary: string, args: string[], options: { stdio: "inherit" }) => Promise<void>;
   resolveCommand?: (command: string) => Promise<string | undefined>;
   fileExists?: (filePath: string) => Promise<boolean>;
   write?: (message: string) => void;
@@ -41,8 +41,15 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function run(binary: string, args: string[]): Promise<void> {
-  await execFileAsync(binary, args, { maxBuffer: 10 * 1024 * 1024 });
+async function run(binary: string, args: string[], options: { stdio: "inherit" }): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(binary, args, options);
+    child.once("error", reject);
+    child.once("exit", (code, signal) => {
+      if (code === 0) resolve();
+      else reject(new Error(`${binary} exited with ${signal ? `signal ${signal}` : `code ${code ?? "unknown"}`}`));
+    });
+  });
 }
 
 export async function installHermes(options: InstallHermesOptions): Promise<InstallerDiagnostics> {
@@ -83,7 +90,11 @@ export async function installHermes(options: InstallHermesOptions): Promise<Inst
   if (!hermesPath) throw new Error("Hermes CLI is missing from PATH");
   if (!ffmpegPath || !ffprobePath) throw new Error("FFmpeg/FFprobe is missing; on macOS run: brew install ffmpeg");
 
-  await execute(hermesPath, ["mcp", "add", "videox", "--command", process.execPath, "--args", entryPath]);
+  await execute(
+    hermesPath,
+    ["mcp", "add", "videox", "--command", process.execPath, "--args", entryPath],
+    { stdio: "inherit" },
+  );
   write("Hermes MCP server 'videox' registered through the official CLI.");
   write("Verify with: hermes mcp test videox");
   write("In a running Hermes session, use: /reload-mcp");

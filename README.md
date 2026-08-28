@@ -102,6 +102,24 @@ npm run test:e2e
 
 所有自动化和端到端测试只使用测试进程生成的临时图片/视频及 fake Ollama；不读取或改名真实用户素材。
 
+### 2026-08-29 实机验收记录
+
+以下命令已在 macOS Apple Silicon 上按顺序通过：
+
+```bash
+npm test
+npm run typecheck
+npm run build
+npm run test:e2e
+npm run install:hermes
+hermes mcp test videox
+```
+
+- 自动化测试：13 个测试文件、26 个测试通过；端到端测试另外验证了生成 JPEG/MP4 的分析、审核 API 改名、撤销和原始 SHA-256 恢复。
+- Hermes 注册：官方 CLI 显示 `5/5 tools enabled`；`hermes mcp test videox` 在 479ms 内连接并发现五个工具，工具列表中没有 apply/undo。
+- 隔离 Hermes 会话：`videox_setup_status` 报告 FFmpeg/FFprobe 就绪，Ollama 服务和模型未就绪并返回官方安装引导；`videox_scan_folder` 对生成的顶层 JPEG/MP4 返回 `itemCount: 2`，忽略嵌套图片和软链接，素材名称保持不变。
+- 当前限制：本机尚未安装 Ollama，因此真实 `qwen3.5:4b` 分析仍不可用。安装并启动本地运行时、执行 `ollama pull qwen3.5:4b` 后，才应进行本地模型分析验证。
+
 ## 上游与许可证
 
 Hermes 是外部 MCP 宿主，不是 videoX 的组成或背书方。Qwen、Ollama、FFmpeg、React、Vite、Express、Zod 和 MCP SDK 均为上游依赖。详见 [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)。
