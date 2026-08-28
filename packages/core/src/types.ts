@@ -64,7 +64,12 @@ export const RenameTransactionSchema = z.object({
   jobId: z.string().min(1),
   status: z.enum(["prepared", "applying", "applied", "rolling_back", "undone", "failed"]),
   operations: z.array(RenameOperationSchema),
+  stagedOperationIds: z.array(z.string()),
   completedOperationIds: z.array(z.string()),
+  pendingOperation: z.object({
+    phase: z.enum(["stage", "finalize", "rollback", "undo_stage", "undo_finalize"]),
+    itemId: z.string(),
+  }).optional(),
   error: z.string().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
