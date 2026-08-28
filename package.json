@@ -10,7 +10,9 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build -w @videox/core && npm run build -w @videox/review && npm run build -w @videox/server",
+    "check:setup": "npm run build && node apps/server/dist/install-hermes.js --check",
+    "install:hermes": "npm run build && node apps/server/dist/install-hermes.js",
     "test": "vitest run",
     "typecheck": "npm run build -w @videox/core && npm run typecheck --workspaces --if-present"
   },
