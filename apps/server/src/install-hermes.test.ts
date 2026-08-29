@@ -4,13 +4,13 @@ import { installHermes } from "./install-hermes.js";
 
 describe("Hermes installer", () => {
   it("registers the built absolute entrypoint through the official Hermes CLI", async () => {
-    const calls: Array<{ bin: string; args: string[]; stdio: "inherit" }> = [];
+    const calls: Array<{ bin: string; args: string[]; stdio: "inherit"; input?: string }> = [];
     const entryPath = "/tmp/videoX/apps/server/dist/mcp.js";
 
     await installHermes({
       entryPath,
       run: async (bin, args, options) => {
-        calls.push({ bin, args, stdio: options.stdio });
+        calls.push({ bin, args, stdio: options.stdio, input: options.input });
       },
       resolveCommand: async (command) => `/usr/local/bin/${command}`,
       fileExists: async () => true,
@@ -21,6 +21,7 @@ describe("Hermes installer", () => {
       bin: "/usr/local/bin/hermes",
       args: ["mcp", "add", "videox", "--command", process.execPath, "--args", entryPath],
       stdio: "inherit",
+      input: "y\nY\n",
     }]);
   });
 

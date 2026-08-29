@@ -17,7 +17,7 @@ export interface InstallerDiagnostics {
 export interface InstallHermesOptions {
   entryPath: string;
   checkOnly?: boolean;
-  run?: (binary: string, args: string[], options: { stdio: "inherit" }) => Promise<void>;
+  run?: (binary: string, args: string[], options: { stdio: "inherit"; input?: string }) => Promise<void>;
   resolveCommand?: (command: string) => Promise<string | undefined>;
   fileExists?: (filePath: string) => Promise<boolean>;
   write?: (message: string) => void;
@@ -41,14 +41,17 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
-async function run(binary: string, args: string[], options: { stdio: "inherit" }): Promise<void> {
+async function run(binary: string, args: string[], options: { stdio: "inherit"; input?: string }): Promise<void> {
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(binary, args, options);
+    const child = spawn(binary, args, {
+      stdio: options.input === undefined ? options.stdio : ["pipe", "inherit", "inherit"],
+    });
     child.once("error", reject);
     child.once("exit", (code, signal) => {
       if (code === 0) resolve();
       else reject(new Error(`${binary} exited with ${signal ? `signal ${signal}` : `code ${code ?? "unknown"}`}`));
     });
+    if (options.input !== undefined) child.stdin?.end(options.input);
   });
 }
 
@@ -93,9 +96,9 @@ export async function installHermes(options: InstallHermesOptions): Promise<Inst
   await execute(
     hermesPath,
     ["mcp", "add", "videox", "--command", process.execPath, "--args", entryPath],
-    { stdio: "inherit" },
+    { stdio: "inherit", input: "y\nY\n" },
   );
-  write("Hermes MCP server 'videox' registered through the official CLI.");
+  write("Hermes MCP server 'videox' registered or updated through the official CLI.");
   write("Verify with: hermes mcp test videox");
   write("In a running Hermes session, use: /reload-mcp");
   return diagnostics;
