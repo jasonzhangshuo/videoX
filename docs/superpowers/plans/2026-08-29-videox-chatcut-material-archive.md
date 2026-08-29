@@ -108,7 +108,7 @@ git commit -m "feat: define ChatCut archive contracts"
 - Produces: `analyzeMaterialFrames(frames: MaterialFrame[], options?: OllamaOptions): Promise<VisualObservation[]>`
 - `MaterialFrame` is `{ sampleIndex: number; timestampSeconds: number; timestamp: string; previewPath: string }`
 
-- [ ] **Step 1: Write failing extraction and request-contract tests**
+- [x] **Step 1: Write failing extraction and request-contract tests**
 
 Use a generated 4-second MP4 and assert frame names and timestamps:
 
@@ -124,17 +124,17 @@ expect(frames.map((frame) => basename(frame.previewPath))).toEqual([
 
 Capture fake Ollama request bodies and assert every request has at most six images, a JSON Schema whose `sampleIndex` is an integer, `think: false`, and `options.temperature === 0`. Return one invalid index set first and a corrected set second; assert exactly one repair request.
 
-- [ ] **Step 2: Run the focused test and verify it fails**
+- [x] **Step 2: Run the focused test and verify it fails**
 
 Run: `npx vitest run packages/core/src/material-analysis.test.ts`
 
 Expected: FAIL because the module does not exist.
 
-- [ ] **Step 3: Implement frame extraction**
+- [x] **Step 3: Implement frame extraction**
 
 For images, transcode one JPEG preview and return timestamp zero. For video, probe duration, call `computeMaterialSampleTimestamps`, and run FFmpeg once per timestamp with the existing `scale=min(1280\,iw):-2` filter. Use zero-padded names derived only from code-owned indexes and milliseconds.
 
-- [ ] **Step 4: Implement structured batch analysis**
+- [x] **Step 4: Implement structured batch analysis**
 
 ```ts
 for (let offset = 0; offset < frames.length; offset += 6) {
@@ -148,13 +148,13 @@ for (let offset = 0; offset < frames.length; offset += 6) {
 
 The prompt says images are ordered by `sampleIndex`, visible text must be copied only when legible, unknown identity/location stays unknown, and story meaning must not be inferred. Retry one invalid batch with the validation error and original response.
 
-- [ ] **Step 5: Run focused tests and build**
+- [x] **Step 5: Run focused tests and build**
 
 Run: `npx vitest run packages/core/src/material-analysis.test.ts && npm run build -w @videox/core`
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/core/src/material-analysis.ts packages/core/src/material-analysis.test.ts packages/core/src/index.ts
