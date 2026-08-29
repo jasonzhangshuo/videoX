@@ -1,0 +1,25 @@
+{
+  "name": "videox",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build": "npm run build -w @videox/core && npm run build -w @videox/review && npm run build -w @videox/server",
+    "check:setup": "npm run build && node apps/server/dist/install-hermes.js --check",
+    "install:hermes": "npm run build && node apps/server/dist/install-hermes.js",
+    "test": "vitest run",
+    "test:e2e": "vitest run tests/e2e/videox.e2e.test.ts",
+    "typecheck": "npm run build -w @videox/core && npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}
