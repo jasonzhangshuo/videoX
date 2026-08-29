@@ -43,6 +43,15 @@ describe("Ollama client", () => {
     expect(result.title).toBe("海边日落");
     expect(capturedBody?.model).toBe("qwen3.5:4b");
     expect(capturedBody?.stream).toBe(false);
+    expect(capturedBody?.think).toBe(false);
+    expect(capturedBody?.format).toEqual(expect.objectContaining({
+      type: "object",
+      properties: expect.objectContaining({
+        subjects: { type: "array", items: { type: "string" } },
+      }),
+      required: ["title", "subjects", "scene", "confidence"],
+    }));
+    expect(capturedBody?.options).toEqual({ temperature: 0 });
     expect(capturedBody?.messages).toEqual(expect.arrayContaining([
       expect.objectContaining({ images: [Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString("base64")] }),
     ]));

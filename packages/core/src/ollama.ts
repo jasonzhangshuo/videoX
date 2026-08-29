@@ -4,6 +4,17 @@ import { MediaAnalysisSchema, type MediaAnalysis } from "./types.js";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "qwen3.5:4b";
+const MEDIA_ANALYSIS_FORMAT = {
+  type: "object",
+  properties: {
+    title: { type: "string", minLength: 1, maxLength: 40 },
+    subjects: { type: "array", items: { type: "string" } },
+    scene: { type: "string" },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+  },
+  required: ["title", "subjects", "scene", "confidence"],
+  additionalProperties: false,
+} as const;
 
 export interface OllamaOptions {
   baseUrl?: string;
@@ -103,7 +114,9 @@ async function postChat(
     body: JSON.stringify({
       model: options.model,
       stream: false,
-      format: "json",
+      think: false,
+      format: MEDIA_ANALYSIS_FORMAT,
+      options: { temperature: 0 },
       messages: [{ role: "user", content: prompt, images }],
     }),
     signal: AbortSignal.timeout(options.timeoutMs),
