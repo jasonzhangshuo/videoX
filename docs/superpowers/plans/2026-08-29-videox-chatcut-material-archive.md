@@ -383,7 +383,7 @@ git add README.md docs/superpowers/plans/2026-08-29-videox-chatcut-material-arch
 git commit -m "docs: explain ChatCut material archive workflow"
 ```
 
-- [ ] **Step 7: Push the existing public feature branch**
+- [x] **Step 7: Push the existing public feature branch**
 
 Run: `git push origin HEAD:codex/videox-v1`
 
