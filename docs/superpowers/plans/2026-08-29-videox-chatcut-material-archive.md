@@ -229,17 +229,17 @@ git commit -m "feat: persist ChatCut material archives"
 - Produces: `startMaterialArchive(jobId: string): Promise<ArchiveProgress>`
 - Produces: background task registry that deduplicates concurrent starts for the same job
 
-- [ ] **Step 1: Write failing service tests**
+- [x] **Step 1: Write failing service tests**
 
 Inject fake frame extraction and analysis dependencies. Assert `startMaterialArchive` returns queued/analyzing without waiting, `getJobStatus` exposes progress, each completed item increments persisted progress, two concurrent starts execute once, and a matching prewritten item archive skips fake analysis.
 
-- [ ] **Step 2: Run service tests and verify failure**
+- [x] **Step 2: Run service tests and verify failure**
 
 Run: `npx vitest run packages/core/src/service.test.ts`
 
 Expected: FAIL because `startMaterialArchive` and archive progress do not exist.
 
-- [ ] **Step 3: Implement background start and per-item persistence**
+- [x] **Step 3: Implement background start and per-item persistence**
 
 ```ts
 async startMaterialArchive(jobId: string): Promise<ArchiveProgress> {
@@ -254,17 +254,17 @@ async startMaterialArchive(jobId: string): Promise<ArchiveProgress> {
 
 Initialize exact total sample count before starting. For each item: validate the source fingerprint, reuse or generate the item artifact, update counters, and persist the job. After all items, atomically save manifest and summary, then set `ready`, `partial`, or `failed`.
 
-- [ ] **Step 4: Add failure isolation and restart semantics**
+- [x] **Step 4: Add failure isolation and restart semantics**
 
 Record a failed item in the manifest and continue. On a new start, treat stale `queued` or `analyzing` as resumable; reuse valid items and recompute final artifacts. Do not alter `selected`, `proposedName`, or transaction state.
 
-- [ ] **Step 5: Run focused tests and build**
+- [x] **Step 5: Run focused tests and build**
 
 Run: `npx vitest run packages/core/src/service.test.ts && npm run build -w @videox/core`
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/core/src/service.ts packages/core/src/service.test.ts packages/core/src/types.ts

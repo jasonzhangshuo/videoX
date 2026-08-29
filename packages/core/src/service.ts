@@ -1,16 +1,30 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { execFile } from "node:child_process";
+import { lstat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { renderMaterialArchiveMarkdown } from "./archive-markdown.js";
+import { MaterialArchiveStore } from "./archive-store.js";
 import { createPreviews as defaultCreatePreviews, probeMedia as defaultProbeMedia, type MediaMetadata } from "./ffmpeg.js";
+import {
+  MATERIAL_ARCHIVE_SCHEMA_ID,
+  MATERIAL_SAMPLING,
+  MATERIAL_SAMPLING_VERSION,
+  MaterialArchiveManifestSchema,
+  MaterialItemArchiveSchema,
+  computeMaterialSampleTimestamps,
+  type MaterialArchiveManifestItem,
+  type MaterialItemArchive,
+} from "./material-archive.js";
+import { analyzeMaterialFrames as defaultAnalyzeMaterialFrames, extractMaterialFrames as defaultExtractMaterialFrames } from "./material-analysis.js";
 import { allocateUniqueNames, computeIdentifier as defaultComputeIdentifier, renderProposedName } from "./naming.js";
 import { analyzePreviews as defaultAnalyzePreviews, getOllamaStatus as defaultGetOllamaStatus, pullModel as defaultPullModel, type OllamaStatus, type PullProgress } from "./ollama.js";
 import { scanFolder as defaultScanFolder } from "./scanner.js";
 import { JsonStore } from "./store.js";
 import { applyTransaction as defaultApplyTransaction, prepareTransaction as defaultPrepareTransaction, undoTransaction as defaultUndoTransaction } from "./transactions.js";
-import type { Job, MediaAnalysis, MediaItem, RenameTransaction } from "./types.js";
+import type { ArchiveProgress, Job, MediaAnalysis, MediaItem, RenameTransaction } from "./types.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -23,12 +37,15 @@ export interface VideoXServiceOptions {
   probeMedia?: (filePath: string) => Promise<MediaMetadata>;
   createPreviews?: typeof defaultCreatePreviews;
   analyzePreviews?: (previewPaths: string[]) => Promise<MediaAnalysis>;
+  extractMaterialFrames?: typeof defaultExtractMaterialFrames;
+  analyzeMaterialFrames?: typeof defaultAnalyzeMaterialFrames;
   computeIdentifier?: typeof defaultComputeIdentifier;
   getOllamaStatus?: () => Promise<OllamaStatus>;
   pullModel?: (onProgress: (progress: PullProgress) => void) => Promise<void>;
   prepareTransaction?: typeof defaultPrepareTransaction;
   applyTransaction?: typeof defaultApplyTransaction;
   undoTransaction?: typeof defaultUndoTransaction;
+  archiveStore?: MaterialArchiveStore;
 }
 
 export interface JobItemEdit {
@@ -58,17 +75,22 @@ function formatDate(isoDate: string): string {
 
 export class VideoXService {
   readonly store: JsonStore;
-  private readonly dependencies: Required<Omit<VideoXServiceOptions, "dataDir" | "store">>;
+  readonly archiveStore: MaterialArchiveStore;
+  private readonly dependencies: Required<Omit<VideoXServiceOptions, "dataDir" | "store" | "archiveStore">>;
   private readonly reviewTokens = new Map<string, string>();
   private readonly queues = new Map<string, Promise<void>>();
+  private readonly archiveTasks = new Map<string, Promise<void>>();
 
   constructor(options: VideoXServiceOptions = {}) {
     this.store = options.store ?? new JsonStore(options.dataDir ?? process.env.VIDEOX_DATA_DIR ?? path.join(homedir(), ".videox"));
+    this.archiveStore = options.archiveStore ?? new MaterialArchiveStore(this.store);
     this.dependencies = {
       scanFolder: options.scanFolder ?? defaultScanFolder,
       probeMedia: options.probeMedia ?? defaultProbeMedia,
       createPreviews: options.createPreviews ?? defaultCreatePreviews,
       analyzePreviews: options.analyzePreviews ?? defaultAnalyzePreviews,
+      extractMaterialFrames: options.extractMaterialFrames ?? defaultExtractMaterialFrames,
+      analyzeMaterialFrames: options.analyzeMaterialFrames ?? defaultAnalyzeMaterialFrames,
       computeIdentifier: options.computeIdentifier ?? defaultComputeIdentifier,
       getOllamaStatus: options.getOllamaStatus ?? defaultGetOllamaStatus,
       pullModel: options.pullModel ?? defaultPullModel,
@@ -154,7 +176,54 @@ export class VideoXService {
       selectedCount: job.items.filter((item) => item.selected).length,
       errorCount: job.items.filter((item) => item.error).length,
       error: job.error,
+      archive: job.archive,
     };
+  }
+
+  async startMaterialArchive(jobId: string): Promise<ArchiveProgress> {
+    const active = this.archiveTasks.get(jobId);
+    if (active) {
+      const job = await this.store.loadJob(jobId);
+      if (!job.archive) throw new Error("Archive task is active without persisted progress");
+      return job.archive;
+    }
+
+    const setup = await this.dependencies.getOllamaStatus();
+    if (!setup.serviceReady || !setup.modelReady) {
+      throw new Error(setup.guidance ?? `Ollama model ${setup.model} is not ready`);
+    }
+
+    return this.withJobLock(jobId, async () => {
+      const existingTask = this.archiveTasks.get(jobId);
+      const job = await this.store.loadJob(jobId);
+      if (existingTask) {
+        if (!job.archive) throw new Error("Archive task is active without persisted progress");
+        return job.archive;
+      }
+      if (job.status !== "ready") throw new Error("ChatCut archive requires a ready naming job");
+      if (job.archive?.status === "ready") return job.archive;
+
+      const totalSamples = job.items.reduce((total, item) => total + plannedSampleCount(item), 0);
+      job.archive = {
+        status: "queued",
+        schemaId: MATERIAL_ARCHIVE_SCHEMA_ID,
+        completedItems: 0,
+        totalItems: job.items.length,
+        completedSamples: 0,
+        totalSamples,
+      };
+      await this.persistJobChange(job);
+
+      const task = this.generateMaterialArchive(jobId, setup.model)
+        .catch(async (error) => {
+          await this.failMaterialArchive(jobId, error);
+        })
+        .finally(() => {
+          this.archiveTasks.delete(jobId);
+        });
+      this.archiveTasks.set(jobId, task);
+      return job.archive;
+    });
   }
 
   async updateJob(jobId: string, revision: number, edits: JobItemEdit[]): Promise<Job> {
@@ -242,6 +311,136 @@ export class VideoXService {
     await this.dependencies.pullModel(onProgress);
   }
 
+  private async generateMaterialArchive(jobId: string, model: string): Promise<void> {
+    await this.updateArchive(jobId, (archive) => {
+      archive.status = "analyzing";
+      archive.completedItems = 0;
+      archive.completedSamples = 0;
+      delete archive.error;
+      delete archive.manifestPath;
+      delete archive.summaryPath;
+    });
+    const job = await this.store.loadJob(jobId);
+    const manifestItems: MaterialArchiveManifestItem[] = [];
+    const itemArchives: MaterialItemArchive[] = [];
+
+    for (const item of job.items) {
+      try {
+        await assertCurrentFingerprint(item);
+        const criteria = {
+          sourcePath: item.sourcePath,
+          fingerprint: item.fingerprint,
+          model,
+          samplingVersion: MATERIAL_SAMPLING_VERSION,
+        } as const;
+        let itemArchive = await this.archiveStore.loadReusableItem(job.id, item.id, criteria);
+        if (!itemArchive) {
+          const frames = await this.dependencies.extractMaterialFrames(item, this.archiveStore.frameDirectory(job.id, item.id));
+          const observations = await this.dependencies.analyzeMaterialFrames(frames);
+          itemArchive = MaterialItemArchiveSchema.parse({
+            schemaId: MATERIAL_ARCHIVE_SCHEMA_ID,
+            samplingVersion: MATERIAL_SAMPLING_VERSION,
+            jobId: job.id,
+            itemId: item.id,
+            originalName: item.originalName,
+            sourcePath: item.sourcePath,
+            kind: item.kind,
+            durationSeconds: item.durationSeconds,
+            capturedAt: item.capturedAt,
+            fingerprint: item.fingerprint,
+            identifier: await this.dependencies.computeIdentifier(item.sourcePath),
+            model,
+            generatedAt: new Date().toISOString(),
+            visualCoverage: "sampled",
+            audioAnalyzed: false,
+            transcriptIncluded: false,
+            observations,
+          });
+          await this.archiveStore.saveItem(itemArchive);
+        }
+        itemArchives.push(itemArchive);
+        manifestItems.push({
+          itemId: item.id,
+          originalName: item.originalName,
+          sourcePath: item.sourcePath,
+          kind: item.kind,
+          ...(item.durationSeconds === undefined ? {} : { durationSeconds: item.durationSeconds }),
+          capturedAt: item.capturedAt,
+          fingerprint: item.fingerprint,
+          identifier: itemArchive.identifier,
+          analysisPath: this.archiveStore.itemPath(job.id, item.id),
+          frameDirectory: this.archiveStore.frameDirectory(job.id, item.id),
+          sampleCount: itemArchive.observations.length,
+          status: "ready",
+        });
+        await this.updateArchive(jobId, (archive) => {
+          archive.completedItems += 1;
+          archive.completedSamples += itemArchive!.observations.length;
+        });
+      } catch (error) {
+        manifestItems.push({
+          itemId: item.id,
+          originalName: item.originalName,
+          sourcePath: item.sourcePath,
+          kind: item.kind,
+          ...(item.durationSeconds === undefined ? {} : { durationSeconds: item.durationSeconds }),
+          capturedAt: item.capturedAt,
+          fingerprint: item.fingerprint,
+          sampleCount: 0,
+          status: "failed",
+          error: error instanceof Error ? error.message : String(error),
+        });
+        await this.updateArchive(jobId, (archive) => {
+          archive.completedItems += 1;
+        });
+      }
+    }
+
+    const successfulItemCount = manifestItems.filter((item) => item.status === "ready").length;
+    const failedItemCount = manifestItems.length - successfulItemCount;
+    const manifest = MaterialArchiveManifestSchema.parse({
+      schemaId: MATERIAL_ARCHIVE_SCHEMA_ID,
+      jobId: job.id,
+      sourceFolder: job.folderPath,
+      generatedAt: new Date().toISOString(),
+      model,
+      sampling: MATERIAL_SAMPLING,
+      visualCoverage: "sampled",
+      audioAnalyzed: false,
+      transcriptIncluded: false,
+      itemCount: manifestItems.length,
+      successfulItemCount,
+      failedItemCount,
+      totalSampleCount: itemArchives.reduce((total, item) => total + item.observations.length, 0),
+      items: manifestItems,
+    });
+    const manifestPath = await this.archiveStore.saveManifest(manifest);
+    const summaryPath = await this.archiveStore.saveSummary(job.id, renderMaterialArchiveMarkdown(manifest, itemArchives));
+    await this.updateArchive(jobId, (archive) => {
+      archive.status = failedItemCount === 0 ? "ready" : successfulItemCount === 0 ? "failed" : "partial";
+      archive.manifestPath = manifestPath;
+      archive.summaryPath = summaryPath;
+      if (failedItemCount > 0) archive.error = `${failedItemCount} material item(s) failed`;
+      else delete archive.error;
+    });
+  }
+
+  private async updateArchive(jobId: string, update: (archive: ArchiveProgress) => void): Promise<void> {
+    await this.withJobLock(jobId, async () => {
+      const job = await this.store.loadJob(jobId);
+      if (!job.archive) throw new Error("Archive progress is missing");
+      update(job.archive);
+      await this.persistJobChange(job);
+    });
+  }
+
+  private async failMaterialArchive(jobId: string, error: unknown): Promise<void> {
+    await this.updateArchive(jobId, (archive) => {
+      archive.status = "failed";
+      archive.error = error instanceof Error ? error.message : String(error);
+    }).catch(() => undefined);
+  }
+
   private async commandReady(command: string): Promise<boolean> {
     try {
       await execFileAsync(command, ["-version"], { timeout: 5_000 });
@@ -276,5 +475,19 @@ export class VideoXService {
       release();
       if (this.queues.get(jobId) === queued) this.queues.delete(jobId);
     }
+  }
+}
+
+function plannedSampleCount(item: MediaItem): number {
+  if (item.kind === "image") return 1;
+  if (!item.durationSeconds || item.durationSeconds <= 0) return 0;
+  return computeMaterialSampleTimestamps(item.durationSeconds).length;
+}
+
+async function assertCurrentFingerprint(item: MediaItem): Promise<void> {
+  const stats = await lstat(item.sourcePath);
+  if (!stats.isFile() || stats.isSymbolicLink()) throw new Error(`Source is no longer a regular file: ${item.originalName}`);
+  if (stats.size !== item.fingerprint.size || stats.mtimeMs !== item.fingerprint.mtimeMs) {
+    throw new Error(`Source fingerprint changed: ${item.originalName}`);
   }
 }
