@@ -79,6 +79,14 @@ MCP 没有 apply 或 undo 工具。改名与撤销仅存在于审核页的 loopb
 
 两者都需要与 job 绑定的 Bearer token、当前 revision 和 `confirmed: true`。服务只绑定 `127.0.0.1`，并拒绝非 loopback Host。
 
+## 当前批量命名限制
+
+当前已发布分支的普通命名分析仍是同步整批任务：`videox_analyze_job` 会等待所有文件完成，job 只在整批开始和结束时保存，审核页也不会在分析过程中轮询。因此大目录可能触发 Hermes 的 MCP 等待超时；分析期间即使磁盘已经生成缩略图，页面仍可能暂时显示空建议。退出进程还可能留下无法直接复用的 `analyzing` job。
+
+这些限制不影响“分析不修改原素材”的安全边界，但意味着当前版本尚不适合作为无看护的大批量命名器。请勿把空页面解释为模型没有工作，也不要在同一 job 上重复启动分析。
+
+下一迭代将把普通命名分析改为可停止、可恢复的持久化后台任务，并增加逐文件进度和实时处理页面。设计见 [`docs/superpowers/specs/2026-08-29-videox-durable-naming-jobs-design.md`](./docs/superpowers/specs/2026-08-29-videox-durable-naming-jobs-design.md)。该文档当前是待复核规格，不代表功能已经实现。
+
 ## ChatCut 详细素材档案
 
 完成普通命名分析后，可在同一个分析工具上请求 ChatCut 档案，不会增加新的 Hermes 工具：
