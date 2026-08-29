@@ -38,17 +38,25 @@ export function createMcpServer(service: VideoXService, options: McpServerOption
     "videox_analyze_job",
     {
       title: "Analyze videoX job",
-      description: "Create local previews, analyze them with local Ollama qwen3.5:4b, and propose filenames. Does not rename files.",
-      inputSchema: z.object({ jobId: z.string().min(1) }),
+      description: "Create local previews and filename proposals, or start a resumable ChatCut visual material archive. Does not rename files.",
+      inputSchema: z.object({
+        jobId: z.string().min(1),
+        detailLevel: z.enum(["naming", "chatcut"]).optional().default("naming"),
+      }),
     },
-    async ({ jobId }) => safeTool(async () => {
-      const job = await service.analyzeJob(jobId);
+    async ({ jobId, detailLevel }) => safeTool(async () => {
+      let job = await service.getJob(jobId);
+      if (detailLevel === "naming" || job.status === "scanned") {
+        job = await service.analyzeJob(jobId);
+      }
+      const archive = detailLevel === "chatcut" ? await service.startMaterialArchive(jobId) : undefined;
       return {
         jobId: job.id,
         status: job.status,
         revision: job.revision,
         proposalCount: job.items.filter((item) => item.proposedName).length,
         errorCount: job.items.filter((item) => item.error).length,
+        ...(archive === undefined ? {} : { archive }),
       };
     }),
   );

@@ -26,6 +26,27 @@ async function fixtureService() {
       return [preview];
     },
     analyzePreviews: async () => ({ title: "MCP测试", subjects: [], scene: "室内", confidence: 0.9 }),
+    extractMaterialFrames: async (_item, frameDirectory) => [{
+      sampleIndex: 0,
+      timestampSeconds: 0,
+      timestamp: "00:00:00.000",
+      previewPath: join(frameDirectory, "frame.jpg"),
+    }],
+    analyzeMaterialFrames: async (frames) => [{
+      sampleIndex: 0,
+      timestampSeconds: 0,
+      timestamp: "00:00:00.000",
+      description: "MCP 档案测试画面",
+      subjects: ["生成素材"],
+      actions: [],
+      setting: "室内",
+      visibleText: [],
+      framing: "medium",
+      qualityNotes: [],
+      uncertainties: [],
+      confidence: 0.9,
+      previewPath: frames[0]!.previewPath,
+    }],
     computeIdentifier: async () => "a1b2c3d4",
     getOllamaStatus: async () => ({ serviceReady: true, modelReady: true, model: "qwen3.5:4b" }),
   });
@@ -74,6 +95,41 @@ describe("safe Hermes MCP surface", () => {
     expect(await readdir(root)).toEqual(["fixture.jpg"]);
     const invalid = await client.callTool({ name: "videox_scan_folder", arguments: { folderPath: join(root, "missing") } });
     expect(invalid.isError).toBe(true);
+    await client.close();
+    await server.close();
+  });
+
+  it("starts a ChatCut archive through the existing analyze tool", async () => {
+    const root = await mkdtemp(join(tmpdir(), "videox-mcp-archive-media-"));
+    temporaryFolders.push(root);
+    await writeFile(join(root, "fixture.jpg"), "unchanged bytes");
+    const { client, server } = await connect(await fixtureService());
+
+    const scan = await client.callTool({ name: "videox_scan_folder", arguments: { folderPath: root } });
+    const scanText = scan.content[0]?.type === "text" ? scan.content[0].text : "{}";
+    const jobId = (JSON.parse(scanText) as { jobId: string }).jobId;
+    const started = await client.callTool({
+      name: "videox_analyze_job",
+      arguments: { jobId, detailLevel: "chatcut" },
+    });
+    const startedText = started.content[0]?.type === "text" ? started.content[0].text : "{}";
+    expect((JSON.parse(startedText) as { archive?: { status?: string } }).archive?.status).toMatch(/queued|analyzing|ready/);
+
+    let terminal: { archive?: { status?: string; manifestPath?: string; summaryPath?: string } } = {};
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      const status = await client.callTool({ name: "videox_job_status", arguments: { jobId } });
+      const text = status.content[0]?.type === "text" ? status.content[0].text : "{}";
+      terminal = JSON.parse(text) as typeof terminal;
+      if (["ready", "partial", "failed"].includes(terminal.archive?.status ?? "")) break;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+
+    expect(terminal.archive).toEqual(expect.objectContaining({
+      status: "ready",
+      manifestPath: expect.any(String),
+      summaryPath: expect.any(String),
+    }));
+    expect(await readdir(root)).toEqual(["fixture.jpg"]);
     await client.close();
     await server.close();
   });

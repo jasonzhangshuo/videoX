@@ -20,8 +20,37 @@ export async function startFakeOllama(): Promise<FakeOllama> {
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
       requests.push(body);
-      analysisCount += 1;
       response.setHeader("content-type", "application/json");
+      const format = body.format as {
+        properties?: {
+          observations?: {
+            items?: { properties?: { sampleIndex?: { enum?: number[] } } };
+          };
+        };
+      } | undefined;
+      const sampleIndexes = format?.properties?.observations?.items?.properties?.sampleIndex?.enum;
+      if (sampleIndexes) {
+        response.end(JSON.stringify({
+          message: {
+            content: JSON.stringify({
+              observations: sampleIndexes.map((sampleIndex) => ({
+                sampleIndex,
+                description: `生成素材采样点 ${sampleIndex}`,
+                subjects: ["生成素材"],
+                actions: [],
+                setting: "一次性验收",
+                visibleText: [],
+                framing: "medium",
+                qualityNotes: [],
+                uncertainties: [],
+                confidence: 0.95,
+              })),
+            }),
+          },
+        }));
+        return;
+      }
+      analysisCount += 1;
       response.end(JSON.stringify({
         message: {
           content: JSON.stringify({

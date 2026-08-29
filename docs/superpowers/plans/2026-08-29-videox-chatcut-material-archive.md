@@ -282,7 +282,7 @@ git commit -m "feat: orchestrate resumable archive jobs"
 - Consumes: `VideoXService.startMaterialArchive`, archive fields from `getJobStatus`
 - Produces: optional `detailLevel: "naming" | "chatcut"` input on `videox_analyze_job`
 
-- [ ] **Step 1: Write failing MCP tests**
+- [x] **Step 1: Write failing MCP tests**
 
 Call `videox_analyze_job` with `detailLevel: "chatcut"` on a ready job and assert the response contains archive status. Assert the sorted tool names remain exactly:
 
@@ -298,25 +298,25 @@ Call `videox_analyze_job` with `detailLevel: "chatcut"` on a ready job and asser
 
 Assert neither tool descriptions nor names expose apply/undo.
 
-- [ ] **Step 2: Run MCP tests and verify failure**
+- [x] **Step 2: Run MCP tests and verify failure**
 
 Run: `npx vitest run apps/server/src/mcp.test.ts`
 
-- [ ] **Step 3: Implement the optional mode**
+- [x] **Step 3: Implement the optional mode**
 
 For `naming`, preserve the synchronous existing behavior. For `chatcut`, run the existing naming analysis first when the job is still `scanned`; if it is already `ready`, reuse it. Then call `startMaterialArchive` and return immediately with `archive`. Extend `videox_job_status` output through the service, including paths only after they exist.
 
-- [ ] **Step 4: Extend e2e with generated media**
+- [x] **Step 4: Extend e2e with generated media**
 
 Use fake Ollama and generated image/MP4. Poll `videox_job_status` until archive status is terminal, parse `manifestPath`, assert schema ID, read `summaryPath`, and verify source fixture hashes and names remain unchanged.
 
-- [ ] **Step 5: Run MCP and e2e tests**
+- [x] **Step 5: Run MCP and e2e tests**
 
 Run: `npx vitest run apps/server/src/mcp.test.ts tests/e2e/videox.e2e.test.ts`
 
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/server/src/mcp.ts apps/server/src/mcp.test.ts tests/e2e/videox.e2e.test.ts
