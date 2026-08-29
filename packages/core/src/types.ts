@@ -6,6 +6,21 @@ export type MediaKind = z.infer<typeof MediaKindSchema>;
 export const JobStatusSchema = z.enum(["scanned", "analyzing", "ready", "applied", "failed"]);
 export type JobStatus = z.infer<typeof JobStatusSchema>;
 
+export const MATERIAL_ARCHIVE_SCHEMA_ID = "videox.chatcut.material-archive.v1" as const;
+
+export const ArchiveProgressSchema = z.object({
+  status: z.enum(["queued", "analyzing", "ready", "partial", "failed"]),
+  schemaId: z.literal(MATERIAL_ARCHIVE_SCHEMA_ID),
+  completedItems: z.number().int().nonnegative(),
+  totalItems: z.number().int().nonnegative(),
+  completedSamples: z.number().int().nonnegative(),
+  totalSamples: z.number().int().nonnegative(),
+  manifestPath: z.string().min(1).optional(),
+  summaryPath: z.string().min(1).optional(),
+  error: z.string().optional(),
+});
+export type ArchiveProgress = z.infer<typeof ArchiveProgressSchema>;
+
 export const FileFingerprintSchema = z.object({
   size: z.number().int().nonnegative(),
   mtimeMs: z.number().nonnegative(),
@@ -44,6 +59,7 @@ export const JobSchema = z.object({
   revision: z.number().int().nonnegative(),
   reviewTokenHash: z.string().regex(/^[a-f0-9]{64}$/),
   items: z.array(MediaItemSchema),
+  archive: ArchiveProgressSchema.optional(),
   transactionId: z.string().optional(),
   error: z.string().optional(),
   createdAt: z.string().datetime(),

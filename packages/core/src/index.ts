@@ -1,4 +1,5 @@
 export * from "./ffmpeg.js";
+export * from "./material-archive.js";
 export * from "./naming.js";
 export * from "./ollama.js";
 export * from "./paths.js";

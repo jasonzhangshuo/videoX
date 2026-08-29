@@ -39,7 +39,7 @@
 - Produces from `types.ts`: `ArchiveProgressSchema`
 - Produces: `MATERIAL_ARCHIVE_SCHEMA_ID = "videox.chatcut.material-archive.v1"`
 
-- [ ] **Step 1: Write failing sampling and schema tests**
+- [x] **Step 1: Write failing sampling and schema tests**
 
 ```ts
 expect(computeMaterialSampleTimestamps(0.8)).toEqual([0.4]);
@@ -58,13 +58,13 @@ expect(() => VisualObservationSchema.parse({
 })).toThrow();
 ```
 
-- [ ] **Step 2: Run the test and verify missing exports fail**
+- [x] **Step 2: Run the test and verify missing exports fail**
 
 Run: `npx vitest run packages/core/src/material-archive.test.ts`
 
 Expected: FAIL because `material-archive.ts` and its exports do not exist.
 
-- [ ] **Step 3: Implement contracts and sampling**
+- [x] **Step 3: Implement contracts and sampling**
 
 ```ts
 export const MATERIAL_ARCHIVE_SCHEMA_ID = "videox.chatcut.material-archive.v1" as const;
@@ -82,13 +82,13 @@ export function computeMaterialSampleTimestamps(durationSeconds: number): number
 
 Define the exact `VisualObservation` fields from the spec. Define `ArchiveProgressSchema` beside `JobSchema` in `types.ts`, then extend `JobSchema` with optional `archive: ArchiveProgressSchema` so old job files continue to parse. This avoids a schema import cycle between job types and material item types.
 
-- [ ] **Step 4: Run focused tests and typecheck**
+- [x] **Step 4: Run focused tests and typecheck**
 
 Run: `npx vitest run packages/core/src/material-archive.test.ts && npm run build -w @videox/core`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/core/src/material-archive.ts packages/core/src/material-archive.test.ts packages/core/src/types.ts packages/core/src/index.ts
