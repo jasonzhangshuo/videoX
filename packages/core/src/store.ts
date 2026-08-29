@@ -15,12 +15,14 @@ export class JsonStore {
   readonly jobsDir: string;
   readonly transactionsDir: string;
   readonly previewsDir: string;
+  readonly archivesDir: string;
 
   constructor(dataDir: string) {
     this.dataDir = path.resolve(dataDir);
     this.jobsDir = path.join(this.dataDir, "jobs");
     this.transactionsDir = path.join(this.dataDir, "transactions");
     this.previewsDir = path.join(this.dataDir, "previews");
+    this.archivesDir = path.join(this.dataDir, "archives");
   }
 
   async initialize(): Promise<void> {
@@ -28,6 +30,7 @@ export class JsonStore {
       mkdir(this.jobsDir, { recursive: true, mode: 0o700 }),
       mkdir(this.transactionsDir, { recursive: true, mode: 0o700 }),
       mkdir(this.previewsDir, { recursive: true, mode: 0o700 }),
+      mkdir(this.archivesDir, { recursive: true, mode: 0o700 }),
     ]);
   }
 

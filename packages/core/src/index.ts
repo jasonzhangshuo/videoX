@@ -1,3 +1,5 @@
+export * from "./archive-markdown.js";
+export * from "./archive-store.js";
 export * from "./ffmpeg.js";
 export * from "./material-archive.js";
 export * from "./material-analysis.js";

@@ -177,11 +177,11 @@ git commit -m "feat: analyze adaptive visual timelines"
 - Produces: `renderMaterialArchiveMarkdown(manifest, itemArchives): string`
 - `MaterialArchiveStore.saveItem`, `.loadReusableItem`, `.saveManifest`, `.saveSummary`
 
-- [ ] **Step 1: Write failing storage tests**
+- [x] **Step 1: Write failing storage tests**
 
 Create a temporary store, save an item, reload it with matching fingerprint/model/sampling version, and assert reuse. Change one byte of fingerprint or sampling version and assert `loadReusableItem` returns `undefined`. Assert no `.tmp` remains after successful writes.
 
-- [ ] **Step 2: Write failing Markdown escaping tests**
+- [x] **Step 2: Write failing Markdown escaping tests**
 
 ```ts
 const markdown = renderMaterialArchiveMarkdown(manifest, [item]);
@@ -192,25 +192,25 @@ expect(markdown).toContain("桌面\\|窗口");
 expect(markdown).not.toContain("桌面|窗口");
 ```
 
-- [ ] **Step 3: Run the tests and verify missing modules fail**
+- [x] **Step 3: Run the tests and verify missing modules fail**
 
 Run: `npx vitest run packages/core/src/archive-store.test.ts packages/core/src/archive-markdown.test.ts`
 
-- [ ] **Step 4: Implement atomic storage**
+- [x] **Step 4: Implement atomic storage**
 
 Add `archivesDir = path.join(dataDir, "archives")` to `JsonStore.initialize`. `MaterialArchiveStore` writes UTF-8 content through an `open(..., "wx", 0o600)` temporary file, `sync()`, close, then rename. Validate JSON with its Zod schema before writing.
 
-- [ ] **Step 5: Implement deterministic Markdown**
+- [x] **Step 5: Implement deterministic Markdown**
 
 Render the evidence disclaimer first, then one section per item and one table row per observation. Escape backslash, pipe, CR/LF, and trim cell values. Never render base64 data.
 
-- [ ] **Step 6: Run focused tests and build**
+- [x] **Step 6: Run focused tests and build**
 
 Run: `npx vitest run packages/core/src/archive-store.test.ts packages/core/src/archive-markdown.test.ts && npm run build -w @videox/core`
 
 Expected: PASS.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add packages/core/src/archive-store.ts packages/core/src/archive-store.test.ts packages/core/src/archive-markdown.ts packages/core/src/archive-markdown.test.ts packages/core/src/store.ts packages/core/src/index.ts
