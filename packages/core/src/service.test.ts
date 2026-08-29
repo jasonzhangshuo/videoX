@@ -183,6 +183,10 @@ describe("VideoXService", () => {
       totalItems: 2,
       completedSamples: 1,
       totalSamples: 2,
+      itemErrors: [expect.objectContaining({
+        originalName: "bad.jpg",
+        error: expect.stringContaining("deliberate item failure"),
+      })],
     }));
     const manifest = JSON.parse(await readFile(completed.manifestPath as string, "utf8")) as {
       successfulItemCount: number;

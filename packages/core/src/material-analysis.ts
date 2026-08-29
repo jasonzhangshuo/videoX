@@ -19,7 +19,7 @@ import type { MediaItem } from "./types.js";
 const execFileAsync = promisify(execFile);
 const DEFAULT_BASE_URL = "http://127.0.0.1:11434";
 const DEFAULT_MODEL = "qwen3.5:4b";
-const DEFAULT_TIMEOUT_MS = 120_000;
+const DEFAULT_TIMEOUT_MS = 300_000;
 
 export interface MaterialFrame {
   sampleIndex: number;
@@ -204,6 +204,22 @@ async function postBatch(
   return payload.message.content;
 }
 
+async function postBatchWithRetry(
+  frames: MaterialFrame[],
+  prompt: string,
+  options: Required<OllamaOptions>,
+): Promise<string> {
+  try {
+    return await postBatch(frames, prompt, options);
+  } catch (firstError) {
+    try {
+      return await postBatch(frames, `${prompt}\n上一次本地请求失败，请按同一契约重新生成。`, options);
+    } catch {
+      throw firstError;
+    }
+  }
+}
+
 function bindFrames(observations: RawObservation[], frames: MaterialFrame[]): VisualObservation[] {
   const byIndex = new Map(observations.map((observation) => [observation.sampleIndex, observation]));
   return frames.map((frame) => VisualObservationSchema.parse({
@@ -226,7 +242,7 @@ export async function analyzeMaterialFrames(
   for (let offset = 0; offset < frames.length; offset += MATERIAL_SAMPLING.batchSize) {
     const batch = frames.slice(offset, offset + MATERIAL_SAMPLING.batchSize);
     const prompt = promptFor(batch);
-    const first = await postBatch(batch, prompt, resolved);
+    const first = await postBatchWithRetry(batch, prompt, resolved);
     try {
       results.push(...bindFrames(parseBatch(first, batch.map((frame) => frame.sampleIndex)), batch));
     } catch (firstError) {
@@ -236,7 +252,7 @@ export async function analyzeMaterialFrames(
         "请修复并严格只返回合法 JSON：",
         first,
       ].join("\n");
-      const repaired = await postBatch(batch, repairPrompt, resolved);
+      const repaired = await postBatchWithRetry(batch, repairPrompt, resolved);
       try {
         results.push(...bindFrames(parseBatch(repaired, batch.map((frame) => frame.sampleIndex)), batch));
       } catch {

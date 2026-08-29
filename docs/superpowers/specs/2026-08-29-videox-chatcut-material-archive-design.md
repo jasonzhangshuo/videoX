@@ -116,6 +116,7 @@ interface ArchiveProgress {
   totalSamples: number;
   manifestPath?: string;
   summaryPath?: string;
+  itemErrors?: Array<{ itemId: string; originalName: string; error: string }>;
   error?: string;
 }
 ```
@@ -126,7 +127,7 @@ interface ArchiveProgress {
 
 - 预览抽取失败：逐素材记录 FFmpeg 错误，继续后续素材。
 - Ollama 未运行或模型缺失：不启动档案任务，返回现有安装引导。
-- 模型超时或 schema 无效：当前批次自动修复一次；仍失败则记录素材错误。
+- 模型请求默认允许 300 秒；本机临时超时或请求失败自动重试一次。schema 无效则修复一次；仍失败时立即把素材名和错误写入 job 的 `itemErrors`，并在最终 manifest 中保留。
 - 进程中断：已原子写入的逐素材 JSON 可复用；残留临时文件不作为有效结果。
 - 原文件指纹或采样版本变化：只重做对应素材，不复用旧结果。
 - 档案生成不改变 `selected`、建议名或审核事务。
@@ -144,4 +145,3 @@ ChatCut 优先读取 `manifest.json`，按 `items[].analysisPath` 加载逐素�
 - 对 `/Users/jasonzhang/Desktop/dji-pocket3` 的 28 个顶层视频生成完整档案，原文件名、大小和修改时间前后一致。
 - 从该目录复制的临时样本完成审核 HTTP apply/undo 后 SHA-256 与原件一致。
 - Hermes 安全冒烟验证仍只发现五个工具，档案路径能从工具结果读取。
-

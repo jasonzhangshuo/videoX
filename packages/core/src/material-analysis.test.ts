@@ -109,4 +109,37 @@ describe("ChatCut material visual analysis", () => {
       expect(body.format).toEqual(expect.objectContaining({ type: "object" }));
     }
   });
+
+  it("retries one transient local request timeout", async () => {
+    let calls = 0;
+    const server = createServer(async (_request, response) => {
+      calls += 1;
+      if (calls === 1) await new Promise((resolve) => setTimeout(resolve, 40));
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ message: { content: JSON.stringify({ observations: [rawObservation(0)] }) } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Fake Ollama did not bind");
+    const root = await mkdtemp(join(tmpdir(), "videox-material-timeout-"));
+    cleanups.push(async () => {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await rm(root, { recursive: true, force: true });
+    });
+    const previewPath = join(root, "frame.jpg");
+    await writeFile(previewPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+    const result = await analyzeMaterialFrames([{
+      sampleIndex: 0,
+      timestampSeconds: 0.5,
+      timestamp: "00:00:00.500",
+      previewPath,
+    }], {
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      timeoutMs: 10,
+    });
+
+    expect(calls).toBe(2);
+    expect(result).toHaveLength(1);
+  });
 });

@@ -211,6 +211,7 @@ export class VideoXService {
         totalItems: job.items.length,
         completedSamples: 0,
         totalSamples,
+        itemErrors: [],
       };
       await this.persistJobChange(job);
 
@@ -317,6 +318,7 @@ export class VideoXService {
       archive.completedItems = 0;
       archive.completedSamples = 0;
       delete archive.error;
+      archive.itemErrors = [];
       delete archive.manifestPath;
       delete archive.summaryPath;
     });
@@ -378,6 +380,7 @@ export class VideoXService {
           archive.completedSamples += itemArchive!.observations.length;
         });
       } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
         manifestItems.push({
           itemId: item.id,
           originalName: item.originalName,
@@ -388,10 +391,12 @@ export class VideoXService {
           fingerprint: item.fingerprint,
           sampleCount: 0,
           status: "failed",
-          error: error instanceof Error ? error.message : String(error),
+          error: errorMessage,
         });
         await this.updateArchive(jobId, (archive) => {
           archive.completedItems += 1;
+          archive.itemErrors ??= [];
+          archive.itemErrors.push({ itemId: item.id, originalName: item.originalName, error: errorMessage });
         });
       }
     }

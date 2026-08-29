@@ -17,6 +17,11 @@ export const ArchiveProgressSchema = z.object({
   totalSamples: z.number().int().nonnegative(),
   manifestPath: z.string().min(1).optional(),
   summaryPath: z.string().min(1).optional(),
+  itemErrors: z.array(z.object({
+    itemId: z.string().min(1),
+    originalName: z.string().min(1),
+    error: z.string().min(1),
+  })).optional(),
   error: z.string().optional(),
 });
 export type ArchiveProgress = z.infer<typeof ArchiveProgressSchema>;
