@@ -68,7 +68,7 @@ hermes mcp add videox --command "$(command -v node)" --args "/absolute/path/to/v
 | --- | --- |
 | `videox_setup_status()` | 报告 FFmpeg、Ollama 服务和模型就绪状态 |
 | `videox_scan_folder({ folderPath })` | 只读扫描顶层支持格式并创建 job |
-| `videox_analyze_job({ jobId })` | 创建缓存预览、调用本地模型并生成建议名 |
+| `videox_analyze_job({ jobId, detailLevel? })` | 生成建议名；`detailLevel: "chatcut"` 时继续启动可恢复的详细素材档案 |
 | `videox_review_job({ jobId })` | 返回带高熵 token 的本地审核 URL 与摘要 |
 | `videox_job_status({ jobId })` | 返回进度与错误计数，不返回媒体内容 |
 
@@ -79,9 +79,38 @@ MCP 没有 apply 或 undo 工具。改名与撤销仅存在于审核页的 loopb
 
 两者都需要与 job 绑定的 Bearer token、当前 revision 和 `confirmed: true`。服务只绑定 `127.0.0.1`，并拒绝非 loopback Host。
 
+## ChatCut 详细素材档案
+
+完成普通命名分析后，可在同一个分析工具上请求 ChatCut 档案，不会增加新的 Hermes 工具：
+
+```json
+{
+  "jobId": "<ready-job-id>",
+  "detailLevel": "chatcut"
+}
+```
+
+如果 job 仍为 `scanned`，工具会先完成原有命名分析；如果已为 `ready`，会直接复用建议名并在后台生成档案。使用 `videox_job_status({ jobId })` 查看 `archive.completedItems`、`archive.completedSamples` 和 `archive.itemErrors`。完成后会返回：
+
+```text
+~/.videox/archives/<jobId>/
+├── manifest.json
+├── summary.md
+├── items/<itemId>.json
+└── frames/<itemId>/sample-*.jpg
+```
+
+- `manifest.json` 是 ChatCut 的机器读取入口，schema ID 为 `videox.chatcut.material-archive.v1`。
+- `items/*.json` 保存逐素材、逐时间点的画面描述、主体、动作、环境、可见文字、构图、画质备注、不确定性、置信度和证据帧路径。
+- `summary.md` 提供相同证据的人类可读时间线。
+- 图片生成一个观察点；视频目标间隔为 2 秒，至少 3 帧、至多 120 帧，每批最多 6 帧。
+- 已完成且来源指纹、模型和采样版本一致的逐素材 JSON 会复用；中断后再次调用可继续。
+
+档案是密集代表性采样，不是逐帧穷举，采样点之间的瞬时事件仍可能遗漏。它不分析音频、不含语音转录，也不推断人物身份或精确地理位置。ChatCut 可以直接读取视觉证据，不必再次调用视觉模型；故事、旁白、选材和剪辑判断仍需结合用户目标与声音上下文完成。
+
 ## 数据与隐私边界
 
-默认数据目录是 `~/.videox`；可用 `VIDEOX_DATA_DIR` 指向其他位置。job、事务日志和缓存预览都写在该目录，不会写到用户素材旁边。JSON 采用临时文件、`fsync` 和原子 rename 保存。
+默认数据目录是 `~/.videox`；可用 `VIDEOX_DATA_DIR` 指向其他位置。job、事务日志、缓存预览和 ChatCut 档案都写在该目录，不会写到用户素材旁边。JSON 和 Markdown 采用临时文件、`fsync` 和原子 rename 保存。
 
 分析请求只发送到 `http://127.0.0.1:11434/api/chat`。图片预览或视频代表帧以 base64 送给本机 Ollama，不会发往云端。MCP 响应不返回 base64 预览，也不会单独泄露审核 token。
 
@@ -115,10 +144,12 @@ npm run install:hermes
 hermes mcp test videox
 ```
 
-- 自动化测试：13 个测试文件、26 个测试通过；端到端测试另外验证了生成 JPEG/MP4 的分析、审核 API 改名、撤销和原始 SHA-256 恢复。
-- Hermes 注册：官方 CLI 显示 `5/5 tools enabled`；`hermes mcp test videox` 在 479ms 内连接并发现五个工具，工具列表中没有 apply/undo。
-- 隔离 Hermes 会话：`videox_setup_status` 报告 FFmpeg/FFprobe 就绪，Ollama 服务和模型未就绪并返回官方安装引导；`videox_scan_folder` 对生成的顶层 JPEG/MP4 返回 `itemCount: 2`，忽略嵌套图片和软链接，素材名称保持不变。
-- 当前限制：本机尚未安装 Ollama，因此真实 `qwen3.5:4b` 分析仍不可用。安装并启动本地运行时、执行 `ollama pull qwen3.5:4b` 后，才应进行本地模型分析验证。
+- 自动化测试：17 个测试文件、40 个测试通过；端到端测试验证了生成 JPEG/MP4 的命名分析、ChatCut 档案、审核 API 改名、撤销和原始 SHA-256 恢复。
+- Hermes 注册：重复安装可非交互覆盖并由官方 CLI 显示 `5/5 tools enabled`；`hermes mcp test videox` 在 484ms 内连接并发现五个工具，工具列表中没有 apply/undo。
+- 本机模型：Ollama `0.33.2` 与 `qwen3.5:4b` 已完成真实图片调用；服务由当前用户登录项启动并只监听 `127.0.0.1:11434`。
+- 真实只读素材：一个 28 个顶层 MP4、约 9.4 GB、总时长约 16.3 分钟的目录完成命名分析，28/28 成功、0 错误，前后文件名、大小和 mtime 完全一致。
+- ChatCut 档案：同一真实目录生成 28 份逐素材 JSON、393 个视觉采样点和约 218 KB Markdown；最长 7 分 39 秒视频生成 120 个时间点。独立 ChatCut 目录读取验证解析了全部 JSON 和帧，Ollama 调用计数前后不变。
+- 安全闭环：从真实目录复制的两个短视频经审核 HTTP 改名并撤销；未确认 apply 返回 400，撤销后名称恢复且 SHA-256 与原件一致，临时素材与数据已移入废纸篓。
 
 ## 上游与许可证
 

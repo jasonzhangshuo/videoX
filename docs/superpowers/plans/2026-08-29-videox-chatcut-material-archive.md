@@ -334,7 +334,7 @@ git commit -m "feat: expose ChatCut archives through safe MCP"
 - Consumes: all earlier tasks
 - Produces: public usage instructions and real validation evidence
 
-- [ ] **Step 1: Update README usage and evidence boundaries**
+- [x] **Step 1: Update README usage and evidence boundaries**
 
 Document the exact Hermes call:
 
@@ -344,7 +344,7 @@ Document the exact Hermes call:
 
 Document `manifest.json`, `summary.md`, `items/*.json`, `frames/*`, resume behavior, sampled-coverage limitation, and ChatCut's responsibility for story/audio inference.
 
-- [ ] **Step 2: Run all automated verification**
+- [x] **Step 2: Run all automated verification**
 
 Run:
 
@@ -357,7 +357,7 @@ npm run test:e2e
 
 Expected: every command exits zero.
 
-- [ ] **Step 3: Run Hermes registration and safety smoke**
+- [x] **Step 3: Run Hermes registration and safety smoke**
 
 Run:
 
@@ -368,15 +368,15 @@ hermes mcp test videox
 
 Expected: exactly `5/5 tools enabled`; no apply/undo tool.
 
-- [ ] **Step 4: Generate the real archive read-only**
+- [x] **Step 4: Generate the real archive read-only**
 
 Use the already ready job for `/Users/jasonzhang/Desktop/dji-pocket3`, start `detailLevel: "chatcut"`, poll progress to a terminal state, and validate both artifact files. Snapshot original top-level supported files before and after as `{name,size,mtimeMs}` and require exact equality.
 
-- [ ] **Step 5: Validate ChatCut consumption without visual calls**
+- [x] **Step 5: Validate ChatCut consumption without visual calls**
 
 Run a read-only script from `/Users/jasonzhang/Developer/chatcut-lapian-dev` that parses the manifest and every referenced item JSON, verifies all `previewPath` files exist, reads the Markdown summary, and reports counts. Do not call Ollama from this consumer smoke.
 
-- [ ] **Step 6: Commit documentation and plan state**
+- [x] **Step 6: Commit documentation and plan state**
 
 ```bash
 git add README.md docs/superpowers/plans/2026-08-29-videox-chatcut-material-archive.md
